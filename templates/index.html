@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Maternal Health Risk Predictor</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #f4f6f9;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+        }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+            padding: 2rem;
+            width: 100%;
+            max-width: 520px;
+        }
+
+        h1 {
+            font-size: 1.4rem;
+            font-weight: 600;
+            color: #1a1a2e;
+            margin-bottom: 0.3rem;
+        }
+
+        p.subtitle {
+            font-size: 0.875rem;
+            color: #666;
+            margin-bottom: 1.8rem;
+        }
+
+        .form-group {
+            margin-bottom: 1.1rem;
+        }
+
+        label {
+            display: block;
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: #444;
+            margin-bottom: 0.3rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        input[type="number"] {
+            width: 100%;
+            padding: 0.6rem 0.85rem;
+            border: 1px solid #dde1e7;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            color: #1a1a2e;
+            transition: border-color 0.2s;
+            outline: none;
+        }
+
+        input[type="number"]:focus {
+            border-color: #6c63ff;
+        }
+
+        .hint {
+            font-size: 0.75rem;
+            color: #999;
+            margin-top: 0.2rem;
+        }
+
+        button {
+            width: 100%;
+            padding: 0.75rem;
+            background: #6c63ff;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 0.5rem;
+            transition: background 0.2s;
+        }
+
+        button:hover { background: #574fd6; }
+        button:disabled { background: #aaa; cursor: not-allowed; }
+
+        .result {
+            display: none;
+            margin-top: 1.5rem;
+            padding: 1.2rem;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .result.low    { background: #e8f5e9; border: 1px solid #a5d6a7; }
+        .result.mid    { background: #fff8e1; border: 1px solid #ffe082; }
+        .result.high   { background: #ffebee; border: 1px solid #ef9a9a; }
+
+        .result .label {
+            font-size: 1.3rem;
+            font-weight: 700;
+            margin-bottom: 0.2rem;
+        }
+
+        .result.low  .label { color: #2e7d32; }
+        .result.mid  .label { color: #f57f17; }
+        .result.high .label { color: #c62828; }
+
+        .result .confidence {
+            font-size: 0.85rem;
+            color: #555;
+        }
+
+        .error-msg {
+            color: #c62828;
+            font-size: 0.85rem;
+            margin-top: 0.8rem;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>Maternal Health Risk Predictor</h1>
+        <p class="subtitle">Enter patient vitals to predict pregnancy risk level.</p>
+
+        <form id="riskForm">
+            <div class="form-group">
+                <label>Age</label>
+                <input type="number" name="age" placeholder="e.g. 25" required min="10" max="70">
+            </div>
+            <div class="form-group">
+                <label>Systolic Blood Pressure</label>
+                <input type="number" name="systolic_bp" placeholder="e.g. 120" required>
+                <span class="hint">Upper reading (mmHg)</span>
+            </div>
+            <div class="form-group">
+                <label>Diastolic Blood Pressure</label>
+                <input type="number" name="diastolic_bp" placeholder="e.g. 80" required>
+                <span class="hint">Lower reading (mmHg)</span>
+            </div>
+            <div class="form-group">
+                <label>Blood Sugar</label>
+                <input type="number" name="bs" placeholder="e.g. 6.5" step="0.1" required>
+                <span class="hint">mmol/L</span>
+            </div>
+            <div class="form-group">
+                <label>Body Temperature</label>
+                <input type="number" name="body_temp" placeholder="e.g. 98.0" step="0.1" required>
+                <span class="hint">°F</span>
+            </div>
+            <div class="form-group">
+                <label>Heart Rate</label>
+                <input type="number" name="heart_rate" placeholder="e.g. 76" required>
+                <span class="hint">Resting bpm</span>
+            </div>
+
+            <button type="submit" id="submitBtn">Predict Risk Level</button>
+        </form>
+
+        <div class="result" id="result">
+            <div class="label" id="riskLabel"></div>
+            <div class="confidence" id="confidenceLabel"></div>
+        </div>
+
+        <div class="error-msg" id="errorMsg"></div>
+    </div>
+
+    <script>
+        document.getElementById('riskForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const btn = document.getElementById('submitBtn');
+            const resultBox = document.getElementById('result');
+            const errorMsg = document.getElementById('errorMsg');
+
+            btn.disabled = true;
+            btn.textContent = 'Predicting...';
+            resultBox.style.display = 'none';
+            errorMsg.textContent = '';
+
+            const formData = new FormData(this);
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    errorMsg.textContent = 'Error: ' + data.error;
+                } else {
+                    const riskMap = {
+                        'low risk': 'low',
+                        'mid risk': 'mid',
+                        'high risk': 'high'
+                    };
+
+                    const riskClass = riskMap[data.risk] || 'mid';
+                    resultBox.className = 'result ' + riskClass;
+                    document.getElementById('riskLabel').textContent = data.risk.toUpperCase();
+                    document.getElementById('confidenceLabel').textContent = `Confidence: ${data.confidence}%`;
+                    resultBox.style.display = 'block';
+                }
+
+            } catch (err) {
+                errorMsg.textContent = 'Something went wrong. Make sure the Flask server is running.';
+            }
+
+            btn.disabled = false;
+            btn.textContent = 'Predict Risk Level';
+        });
+    </script>
+</body>
+</html>
